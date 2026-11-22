@@ -269,7 +269,7 @@ $(function () {
 			})
 			.then(async response => {
 				const data = await response.json();
-				// alert(data.message);
+				console.log(response);
 				if (!response.ok) {
 					// console.log(data);
 					if (!!data?.errors && data.errors['cf-turnstile-response']) {
