@@ -252,44 +252,54 @@ $(function () {
 		if (ok && this.id == "authf") $("#aok").removeClass("d-none"); this.submit();
     }); */
 
-    $("#cform").on("submit", function (e) {
-        e.preventDefault();
-        const ok = this.checkValidity();
-        $(this).addClass("was-validated");
-        if (ok && this.id == "cform") {
-			const formData = new FormData(this);
-			$("#cok").removeClass('alert-danger').removeClass('alert-success');
+	$("#cform").on("submit", function (e) {
+		e.preventDefault();
+		const form = this;
+		const ok = form.checkValidity();
+		$(form).addClass("was-validated");
+		if (!ok) return;
 
-			fetch(this.action, {
-				method: 'POST',
-				headers: {
-					'Accept': 'application/json'
-				},
-				body: formData
-			})
-			.then(async response => {
-				const data = await response.json();
-				console.log(response);
-				if (!response.ok) {
-					// console.log(data);
-					if (!!data?.errors && data.errors['cf-turnstile-response']) {
-						$("#cok").html('Please tick and verify you are human! 🙂').addClass('alert-danger').removeClass("d-none");
-					} else {
-						$("#cok").html(data.message || 'Submission failed.').addClass('alert-danger').removeClass("d-none");
-					}
-					throw new Error(data.message || 'Submission failed.');
+		const $btn = $(form).find('[type="submit"]');
+		const $msg = $("#cok");
+		const show = (html, type) =>
+			$msg.removeClass('alert-danger alert-success d-none').addClass(type).html(html);
+
+		$btn.prop('disabled', true);                       // stops double submits
+		$msg.addClass('d-none').removeClass('alert-danger alert-success');
+
+		fetch(form.action, {
+			method: 'POST',
+			headers: { 'Accept': 'application/json' },
+			body: new FormData(form)
+		})
+		.then(async response => {
+			const data = await response.json().catch(() => ({}));
+
+			if (response.ok) {
+				$(form).removeClass('was-validated');
+				show(data.message || 'Thank you! Your message has been sent.', 'alert-success');
+				form.reset();
+				return;
+			}
+
+			if (response.status === 422 && data.errors) {
+				if (data.errors['cf-turnstile-response']) {
+					show('Please tick and verify you are human! 🙂', 'alert-danger');
 				} else {
-					$(this).removeClass("was-validated");
-					$("#cok").html(data.message).addClass('alert-success').removeClass("d-none");
-					this.reset();
+					const first = Object.values(data.errors).flat()[0];
+					show(first || data.message || 'Please check your details.', 'alert-danger');
 				}
-			/* })
-			.catch(error => {
-				console.log(error)
-				$("#cok").html(error.message).addClass('alert-danger').removeClass("d-none"); */
-			});
-		}
-    });
+				return;
+			}
+
+			show(data.message || ('Submission failed (' + response.status + '). Please try again.'), 'alert-danger');
+		})
+		.catch(() => show('Could not reach the server. Please try again later.', 'alert-danger'))
+		.finally(() => {
+			$btn.prop('disabled', false);
+			if (window.turnstile) turnstile.reset();       // get a fresh token for the next try
+		});
+	});
 
     $("#yr").text(new Date().getFullYear());
 });
